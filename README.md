@@ -20,7 +20,7 @@
 
 ---
 
-## 📥 Download & Install
+## Download & Install
 
 No build tools needed — install the pre-built extension in under two minutes. Full guide: **[INSTALL.md](INSTALL.md)**.
 
@@ -33,7 +33,7 @@ No build tools needed — install the pre-built extension in under two minutes. 
    - Click **Load unpacked** and select the extracted folder
 5. Open [chat.deepseek.com](https://chat.deepseek.com) — a **Memory & Skills** entry appears in DeepSeek's own menu.
 
-> 📜 What's new: [CHANGELOG.md](CHANGELOG.md) • 🛡 Checksums & security notes: [INSTALL.md](INSTALL.md) • 🌐 Landing page: https://ifaz2611.github.io/Deepseek-supervisor-V2/
+> What's new: [CHANGELOG.md](CHANGELOG.md) • 🛡 Checksums & security notes: [INSTALL.md](INSTALL.md) • 🌐 Landing page: https://ifaz2611.github.io/Deepseek-supervisor-V2/
 
 
 ---

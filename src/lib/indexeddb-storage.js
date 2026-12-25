@@ -17,6 +17,7 @@ const STORE_MEMORIES = "memories";
 const STORE_SETTINGS = "settings";
 const STORE_SKILLS = "skills";
 const STORE_META = "metadata";
+const FORBIDDEN_MEMORY_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 
 let dbInstance = null;
 
@@ -175,7 +176,7 @@ export async function loadMemories() {
     const memories = {};
 
     for (const record of records) {
-      if (record.key && record.value) {
+      if (record.key && record.value && !FORBIDDEN_MEMORY_KEYS.has(record.key)) {
         memories[record.key] = {
           value: record.value,
           importance: record.importance || "called",
@@ -201,6 +202,7 @@ export async function loadMemories() {
  * @returns {Promise<boolean>}
  */
 export async function saveMemory(key, value, importance = "called") {
+  if (FORBIDDEN_MEMORY_KEYS.has(key)) return false;
   try {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
@@ -239,7 +241,7 @@ export async function saveMemory(key, value, importance = "called") {
  */
 export async function saveMemoriesBatch(writes) {
   try {
-    const filtered = writes.filter((w) => w.key && w.value);
+    const filtered = writes.filter((w) => w.key && w.value && !FORBIDDEN_MEMORY_KEYS.has(w.key));
     if (filtered.length === 0) return { success: true, savedKeys: [] };
     const savedKeys = [];
     for (const write of filtered) {
@@ -259,6 +261,7 @@ export async function saveMemoriesBatch(writes) {
  * @returns {Promise<boolean>}
  */
 export async function deleteMemory(key) {
+  if (FORBIDDEN_MEMORY_KEYS.has(key)) return true;
   try {
     await deleteValue(STORE_MEMORIES, key);
     return true;

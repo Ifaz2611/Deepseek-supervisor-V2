@@ -301,8 +301,11 @@ const BLACKLISTED_VALUES = new Set([
   "your_name_here", "your_country_here", "sample_name",
 ]);
 
+const FORBIDDEN_MEMORY_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
 function isValidMemoryWrite(write, existing) {
   if (!write.key || !write.value) return false;
+  if (FORBIDDEN_MEMORY_KEYS.has(write.key)) return false;
 
   const valueLower = write.value.toLowerCase().trim();
 

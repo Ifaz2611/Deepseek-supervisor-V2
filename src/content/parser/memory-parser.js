@@ -92,9 +92,13 @@ export function extractMemoryWritesFromBlock(text) {
   return writes;
 }
 
+const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
 function sanitizeKey(input) {
-  return String(input || "")
+  const key = String(input || "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_]/g, "");
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, 64);
+  return FORBIDDEN_KEYS.has(key) ? "" : key;
 }

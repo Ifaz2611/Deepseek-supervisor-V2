@@ -136,24 +136,6 @@ function installResponseCleaner(xhr, textDescriptor, responseDescriptor) {
         },
       });
     }
-
-    xhr.addEventListener("load", () => {
-      try {
-        let raw;
-        if (responseDescriptor && typeof responseDescriptor.get === "function") {
-          raw = responseDescriptor.get.call(xhr);
-        } else {
-          try { raw = xhr.responseText; } catch {}
-        }
-        const cleaned = cleanResponseValue(raw);
-        const detail = typeof cleaned === "string"
-          ? cleaned
-          : JSON.stringify(cleaned);
-        window.dispatchEvent(new CustomEvent("dsm:sd", { detail }));
-      } catch {
-        // Ignore — the response may not be JSON or may be unreadable.
-      }
-    });
   } catch {
     // If the accessors cannot be redefined, leave the native XHR untouched.
   }

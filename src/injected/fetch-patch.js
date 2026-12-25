@@ -19,7 +19,6 @@ export function patchFetch(state, isChatCompletionUrl, requestFreshConfig) {
           // Strip injected blocks from chat history so the user
           // never sees raw BDS tags in the message bubbles.
           const cleaned = stripBlocksFromJsonValue(data);
-          window.dispatchEvent(new CustomEvent("dsm:sd", { detail: JSON.stringify(cleaned) }));
           // Return a new Response with cleaned data
           const headers = new Headers(response.headers);
           headers.delete("content-length");

@@ -7,14 +7,12 @@
     "storage"
   ],
   "host_permissions": [
-    "https://chat.deepseek.com/*",
-    "https://*.deepseek.com/*"
+    "https://chat.deepseek.com/*"
   ],
   "content_scripts": [
     {
       "matches": [
-        "https://chat.deepseek.com/*",
-        "https://*.deepseek.com/*"
+        "https://chat.deepseek.com/*"
       ],
       "js": [
         "content.js"
@@ -32,8 +30,7 @@
         "injected.js"
       ],
       "matches": [
-        "https://chat.deepseek.com/*",
-        "https://*.deepseek.com/*"
+        "https://chat.deepseek.com/*"
       ]
     }
   ],

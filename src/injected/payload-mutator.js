@@ -48,10 +48,6 @@ export function mutatePayload(payload, state) {
         target
       );
 
-      window.dispatchEvent(new CustomEvent("bds:mutation-applied", {
-        detail: JSON.stringify({ conversationId, injectedText: prefix || "", userPrompt: cleanText })
-      }));
-
       if (prefix) {
         setMessageText(target, `${prefix}\n\n${cleanText}`);
         changed = true;
@@ -63,10 +59,6 @@ export function mutatePayload(payload, state) {
   } else if (typeof payload.prompt === "string") {
     const cleanText = stripInjectedBlocks(payload.prompt);
     const prefix = buildHiddenPrefix(cleanText, conversationId, state, true, null, null);
-
-    window.dispatchEvent(new CustomEvent("bds:mutation-applied", {
-      detail: JSON.stringify({ conversationId, injectedText: prefix || "", userPrompt: cleanText })
-    }));
 
     if (prefix) {
       payload.prompt = `${prefix}\n\n${cleanText}`;
@@ -364,7 +356,17 @@ export function stripBlocksFromJsonValue(value) {
   if (value && typeof value === "object") {
     const result = {};
     for (const [key, val] of Object.entries(value)) {
-      result[key] = stripBlocksFromJsonValue(val);
+      const cleaned = stripBlocksFromJsonValue(val);
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        Object.defineProperty(result, key, {
+          value: cleaned,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      } else {
+        result[key] = cleaned;
+      }
     }
     return result;
   }

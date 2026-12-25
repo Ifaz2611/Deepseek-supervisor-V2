@@ -6,13 +6,17 @@ function getLocaleCode(path) {
   return path.match(/([^/\\]+)\.json$/)?.[1];
 }
 
+function hasOwn(obj, key) {
+  return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
 function resolveLocaleCode(lang) {
   const normalized = String(lang || "").trim().toLowerCase();
   if (!normalized) return null;
-  if (locales[normalized]) return normalized;
+  if (hasOwn(locales, normalized) && availableLocaleCodes.includes(normalized)) return normalized;
 
   const base = normalized.split("-")[0];
-  if (locales[base]) return base;
+  if (hasOwn(locales, base) && availableLocaleCodes.includes(base)) return base;
   return availableLocaleCodes.find(code => code.split("-")[0] === base) || null;
 }
 
@@ -97,14 +101,16 @@ class I18nManager {
    * @param {Object} updates Dictionary of locale code → updated locale data
    */
   loadUpdatedLocales(updates) {
-    if (!updates || typeof updates !== "object") return;
-    for (const [code, data] of Object.entries(updates)) {
-      if (data && data.messages && locales[code]) {
-        const localDate = locales[code].updatedAt || "1970-01-01T00:00:00Z";
-        const remoteDate = data.updatedAt || "1970-01-01T00:00:00Z";
-        if (remoteDate > localDate) {
-          locales[code] = data;
-        }
+    if (!updates || typeof updates !== "object" || Array.isArray(updates)) return;
+    for (const code of availableLocaleCodes) {
+      if (!hasOwn(updates, code)) continue;
+      const data = updates[code];
+      if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+      if (!data.messages || typeof data.messages !== "object" || Array.isArray(data.messages)) continue;
+      const localDate = locales[code]?.updatedAt || "1970-01-01T00:00:00Z";
+      const remoteDate = typeof data.updatedAt === "string" ? data.updatedAt : "1970-01-01T00:00:00Z";
+      if (remoteDate > localDate) {
+        locales[code] = data;
       }
     }
   }
@@ -127,7 +133,7 @@ class I18nManager {
    * @param {string} lang Language code
    */
   setLocale(lang) {
-    if (locales[lang]) {
+    if (hasOwn(locales, lang) && availableLocaleCodes.includes(lang)) {
       this.locale = lang;
 
       // Persist to NEXT_LOCALE cookie so Android cold start picks it up
@@ -152,6 +158,7 @@ class I18nManager {
    * @returns {string}
    */
   getNativeName(code) {
+    if (!hasOwn(locales, code)) return code;
     return locales[code]?.messages?.language?.[code] || code;
   }
 
@@ -184,7 +191,8 @@ class I18nManager {
 
     // 4. Interpolate variables placeholders (e.g. {{version}} or {{n}})
     for (const [key, val] of Object.entries(vars)) {
-      str = str.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, "g"), val);
+      const escapedKey = String(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      str = str.replace(new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, "g"), () => String(val));
     }
 
     return str;
@@ -197,7 +205,10 @@ class I18nManager {
   resolvePath(obj, parts) {
     let current = obj;
     for (const part of parts) {
-      if (current && typeof current === "object") {
+      if (part === "__proto__" || part === "constructor" || part === "prototype") {
+        return undefined;
+      }
+      if (current && typeof current === "object" && hasOwn(current, part)) {
         current = current[part];
       } else {
         return undefined;

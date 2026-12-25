@@ -11,20 +11,38 @@ if (chrome.action && chrome.action.onClicked) {
   });
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+const MAX_SKILL_BYTES = 1024 * 1024; // 1 MB
+const FETCH_TIMEOUT_MS = 15000;
+const MAX_REDIRECTS = 3;
+
+const LOCALE_UPDATE_URL =
+  "https://raw.githubusercontent.com/Ifaz2611/Deepseek-supervisor-V2/main/static/remote-locales.json";
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return false;
 
+  // Only accept messages from this extension's content script on DeepSeek.
+  if (!isTrustedSender(sender)) return false;
+
   if (message.type === "BDS_UPDATE_LANGUAGES") {
-    fetch("https://raw.githubusercontent.com/mwahidops/deepseek-memory/main/static/remote-locales.json")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((updates) => {
+    fetchPublicText(LOCALE_UPDATE_URL)
+      .then(({ text }) => {
+        let updates = {};
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            updates = parsed;
+          }
+        } catch {
+          updates = {};
+        }
         // Save to storage — the content script's storage listener
         // will pick it up and call i18n.loadUpdatedLocales() there.
         chrome.storage.local.set({ bds_locale_updates: updates || {} });
         chrome.storage.local.set({ bds_locale_update_last_checked: new Date().toLocaleDateString() });
         sendResponse({ success: true });
       })
-      .catch((error) => sendResponse({ success: false, error: String(error) }));
+      .catch((error) => sendResponse({ success: false, error: String(error.message || error) }));
     return true;
   }
 
@@ -47,18 +65,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     const fetchUrl = normalizeSkillUrl(rawUrl);
 
-    fetch(fetchUrl, {
-      headers: { "Accept": "text/plain, text/markdown, text/html, */*" },
-      redirect: "follow",
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          sendResponse({ success: false, error: `HTTP ${res.status}: ${res.statusText}` });
-          return;
-        }
-
-        const contentType = res.headers.get("content-type") || "";
-        let text = await res.text();
+    fetchPublicText(fetchUrl)
+      .then(({ text: rawText, contentType }) => {
+        let text = rawText;
 
         // If HTML, try to extract main text content
         if (contentType.includes("text/html")) {
@@ -85,6 +94,159 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return false;
 });
+
+/**
+ * Verify that a message comes from this extension's content script running on
+ * a DeepSeek page.
+ */
+function isTrustedSender(sender) {
+  if (!sender) return false;
+  if (sender.id && chrome.runtime && sender.id !== chrome.runtime.id) return false;
+  try {
+    const url = new URL(sender.url || sender.origin || "");
+    return (
+      url.protocol === "https:" &&
+      (url.hostname === "chat.deepseek.com" || url.hostname.endsWith(".deepseek.com"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isPrivateHostname(hostname) {
+  const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "::" ||
+    host === "::1" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = ipv4.slice(1).map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+  }
+
+  if (host.includes(":")) {
+    if (
+      host.startsWith("fe80:") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("::ffff:127.") ||
+      host.startsWith("::ffff:10.") ||
+      host.startsWith("::ffff:192.168.") ||
+      host.startsWith("::ffff:169.254.")
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function validatePublicHttpUrl(raw) {
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (parsed.username || parsed.password) return null;
+  if (isPrivateHostname(parsed.hostname)) return null;
+  return parsed;
+}
+
+async function readTextLimited(res, maxBytes) {
+  const contentLength = Number(res.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error("Response is too large.");
+  }
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const text = await res.text();
+    if (text.length > maxBytes) throw new Error("Response is too large.");
+    return text;
+  }
+
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      try { await reader.cancel(); } catch {}
+      throw new Error("Response is too large.");
+    }
+    chunks.push(value);
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
+async function fetchPublicText(initialUrl) {
+  let currentUrl = initialUrl;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const parsed = validatePublicHttpUrl(currentUrl);
+    if (!parsed) {
+      throw new Error("Blocked URL: only public http(s) URLs are allowed.");
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const res = await fetch(parsed.toString(), {
+        headers: { Accept: "text/plain, text/markdown, text/html, */*" },
+        redirect: "manual",
+        signal: controller.signal,
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        if (!location) throw new Error(`HTTP ${res.status}: redirect without location`);
+        currentUrl = new URL(location, parsed).toString();
+        continue;
+      }
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      }
+
+      const contentType = res.headers.get("content-type") || "";
+      const text = await readTextLimited(res, MAX_SKILL_BYTES);
+      return { text, contentType };
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Request timed out.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  throw new Error("Too many redirects.");
+}
 
 /**
  * Normalize skill URLs:

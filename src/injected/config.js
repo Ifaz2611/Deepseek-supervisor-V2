@@ -33,11 +33,15 @@ export function normalizeConfig(config) {
   };
 }
 
+const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
 export function sanitizeKey(value) {
-  return String(value || "")
+  const key = String(value || "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_]/g, "");
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, 64);
+  return FORBIDDEN_KEYS.has(key) ? "" : key;
 }
 
 export function sanitizeImportance(value) {

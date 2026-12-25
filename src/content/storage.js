@@ -210,11 +210,15 @@ export function normalizeMemories(raw) {
   return memories;
 }
 
+const FORBIDDEN_MEMORY_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
 export function sanitizeMemoryKey(input) {
-  return String(input || "")
+  const key = String(input || "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_]/g, "");
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, 64);
+  return FORBIDDEN_MEMORY_KEYS.has(key) ? "" : key;
 }
 
 export function sanitizeMemoryImportance(input) {

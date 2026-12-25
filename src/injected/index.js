@@ -15,7 +15,7 @@ import { patchXmlHttpRequest } from "./xhr-patch.js";
 
   const state = {
     config: normalizeConfig({}),
-    sessionUserMsgCounts: {},
+    sessionUserMsgCounts: Object.create(null),
   };
 
   // Use a non-enumerable, hard-to-detect flag
@@ -48,9 +48,16 @@ import { patchXmlHttpRequest } from "./xhr-patch.js";
   patchXmlHttpRequest(state, isChatUrl, requestFreshConfig);
 
   function isChatUrl(url) {
-    const s = String(url || "");
-    return s.includes(CHAT_COMPLETION_PATH)
-      || s.includes("/api/v0/chat/edit_message")
-      || s.includes("/api/v0/chat_session/fetch_page");
+    try {
+      const parsed = new URL(String(url || ""), window.location.href);
+      // Only intercept same-site DeepSeek requests, never third-party origins.
+      const host = parsed.hostname.toLowerCase();
+      if (host !== "chat.deepseek.com" && !host.endsWith(".deepseek.com")) return false;
+      return parsed.pathname === CHAT_COMPLETION_PATH
+        || parsed.pathname === "/api/v0/chat/edit_message"
+        || parsed.pathname === "/api/v0/chat_session/fetch_page";
+    } catch {
+      return false;
+    }
   }
 })();

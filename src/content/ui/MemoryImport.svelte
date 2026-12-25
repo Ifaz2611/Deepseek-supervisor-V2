@@ -52,7 +52,7 @@
   }
 
   function openAi(url) {
-    window.open(url + encodeURIComponent(MEMORY_EXPORT_PROMPT), "_blank");
+    window.open(url + encodeURIComponent(MEMORY_EXPORT_PROMPT), "_blank", "noopener,noreferrer");
   }
 
   async function startImport() {
