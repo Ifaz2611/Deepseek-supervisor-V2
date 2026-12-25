@@ -13,13 +13,17 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   auto-release:
     name: Bump version & create release
     runs-on: ubuntu-latest
-    # Skip if this is a commit by the release workflow (avoid loop)
-    if: "!startsWith(github.event.head_commit.message, 'chore(auto-release): bump version')"
+    # Skip for the release bot's own version-bump commit (avoid a loop), and
+    # allow maintainers to opt out via "[skip auto-release]" in the commit message.
+    if: >-
+      !startsWith(github.event.head_commit.message, 'chore(auto-release): bump version') &&
+      !contains(github.event.head_commit.message, '[skip auto-release]')
 
     steps:
       - name: Check out repository
@@ -62,7 +66,14 @@ jobs:
           git tag "v${{ steps.version.outputs.version }}"
           git push origin "v${{ steps.version.outputs.version }}"
 
+      # Tags pushed with GITHUB_TOKEN do not trigger new workflow runs, so we
+      # explicitly dispatch the Release workflow. This requires `actions: write`
+      # above and an authenticated `gh` CLI (GH_TOKEN).
       - name: Trigger Release workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "Tag pushed. Manually triggering Release workflow."
-          gh workflow run release.yml -f tag="${{ steps.version.outputs.version }}"
+          echo "Tag v${{ steps.version.outputs.version }} pushed. Triggering Release workflow."
+          gh workflow run release.yml \
+            --repo "${{ github.repository }}" \
+            -f tag="v${{ steps.version.outputs.version }}"
